@@ -1,0 +1,120 @@
+# Online Judge Lite
+
+Online Judge Lite 是一个 Go 后端项目，用来展示算法竞赛背景、Docker 沙箱、异步任务和自动评测能力。项目刻意收敛在后端核心闭环：题目、测试点、提交、Redis 队列、Worker 判题和失败解释接口。
+
+## 技术栈
+
+- Go + chi：HTTP API
+- PostgreSQL + pgx：业务数据
+- Redis + Asynq：异步评测任务
+- Docker：隔离编译和运行用户代码
+- golang-migrate：数据库迁移
+
+## 架构
+
+```mermaid
+flowchart LR
+  Client["Client / curl"] --> API["Go API"]
+  API --> PG["PostgreSQL"]
+  API --> Redis["Redis / Asynq"]
+  Redis --> Worker["Judge Worker"]
+  Worker --> Docker["Docker Sandbox"]
+  Worker --> PG
+  API --> AI["Mock AI Explanation Provider"]
+```
+
+## 本地启动
+
+先安装 Docker Desktop，并确保命令行可以运行 `docker version`。
+
+```powershell
+make docker-runner
+make dev-up
+$env:AUTO_MIGRATE="true"
+go run ./cmd/api
+```
+
+另开一个终端启动 worker：
+
+```powershell
+go run ./cmd/worker
+```
+
+健康检查：
+
+```powershell
+Invoke-RestMethod http://localhost:8080/healthz
+Invoke-RestMethod http://localhost:8080/readyz
+```
+
+## 演示流程
+
+创建 A+B 题目：
+
+```powershell
+$problem = .\examples\seed_ab.ps1
+```
+
+提交 AC 代码：
+
+```powershell
+$submission = .\examples\submit_ab_ac.ps1 $problem.id
+Start-Sleep -Seconds 2
+Invoke-RestMethod "http://localhost:8080/api/submissions/$($submission.id)"
+```
+
+对失败提交生成解释：
+
+```powershell
+Invoke-RestMethod -Method Post "http://localhost:8080/api/submissions/<submission-id>/explain"
+```
+
+## API
+
+OpenAPI 文档在 [docs/openapi.yaml](docs/openapi.yaml)。
+
+核心接口：
+
+- `GET /healthz`
+- `GET /readyz`
+- `POST /api/admin/problems`
+- `POST /api/admin/problems/{id}/cases`
+- `GET /api/problems`
+- `GET /api/problems/{id}`
+- `POST /api/submissions`
+- `GET /api/submissions/{id}`
+- `POST /api/submissions/{id}/explain`
+
+后台接口使用 `X-Admin-Token`，默认开发 token 是 `dev-admin-token`。
+
+## Docker 沙箱策略
+
+Worker 通过 Docker CLI 启动 runner 镜像，执行用户代码时使用：
+
+- `--network none`
+- `--cpus 1.0`
+- `--memory` 和 `--memory-swap`
+- `--pids-limit 64`
+- `--read-only`
+- `/tmp` tmpfs
+- Go context 超时控制
+
+v1 支持 `cpp17`，语言配置在 `internal/judge/language.go`，后续可以继续加 Go/Python。
+
+## 测试
+
+```powershell
+go test ./...
+```
+
+测试覆盖：
+
+- 输出比较的 CRLF 与末尾空白归一化
+- TLE/MLE/RE/IE verdict 映射
+- mock AI 失败解释
+- HTTP 提交入队和后台鉴权
+- Worker 消费任务、跳过已完成提交、写回评测结果
+
+## 简历材料
+
+项目亮点和岗位对齐写法见 [docs/resume-points.md](docs/resume-points.md)。

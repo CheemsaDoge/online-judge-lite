@@ -1,0 +1,134 @@
+openapi: 3.0.3
+info:
+  title: Online Judge Lite API
+  version: 0.1.0
+paths:
+  /healthz:
+    get:
+      responses:
+        "200":
+          description: Service is alive.
+  /readyz:
+    get:
+      responses:
+        "200":
+          description: Postgres and Redis are reachable.
+        "503":
+          description: A dependency is unavailable.
+  /api/admin/problems:
+    post:
+      security:
+        - AdminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProblemRequest"
+      responses:
+        "201":
+          description: Problem created.
+  /api/admin/problems/{id}/cases:
+    post:
+      security:
+        - AdminToken: []
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddTestCaseRequest"
+      responses:
+        "201":
+          description: Test case created.
+  /api/problems:
+    get:
+      responses:
+        "200":
+          description: Problem list.
+  /api/problems/{id}:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: Problem detail with sample cases.
+  /api/submissions:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSubmissionRequest"
+      responses:
+        "202":
+          description: Submission accepted and enqueued.
+  /api/submissions/{id}:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: Submission detail and per-case results.
+  /api/submissions/{id}/explain:
+    post:
+      parameters:
+        - $ref: "#/components/parameters/ID"
+      responses:
+        "200":
+          description: Mock AI explanation for failed final submissions.
+components:
+  securitySchemes:
+    AdminToken:
+      type: apiKey
+      in: header
+      name: X-Admin-Token
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    CreateProblemRequest:
+      type: object
+      required: [title, slug, description]
+      properties:
+        title:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+        time_limit_ms:
+          type: integer
+          default: 1000
+        memory_limit_kb:
+          type: integer
+          default: 262144
+    AddTestCaseRequest:
+      type: object
+      required: [expected_output]
+      properties:
+        input:
+          type: string
+        expected_output:
+          type: string
+        is_sample:
+          type: boolean
+    CreateSubmissionRequest:
+      type: object
+      required: [problem_id, language, source_code]
+      properties:
+        problem_id:
+          type: string
+        language:
+          type: string
+          enum: [cpp17]
+        source_code:
+          type: string
+
