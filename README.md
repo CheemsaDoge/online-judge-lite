@@ -40,6 +40,12 @@ go run ./cmd/api
 go run ./cmd/worker
 ```
 
+如果当前终端刚安装完 Docker Desktop 还没刷新 PATH，可以先执行：
+
+```powershell
+$env:Path += ";C:\Program Files\Docker\Docker\resources\bin"
+```
+
 健康检查：
 
 ```powershell
@@ -100,6 +106,8 @@ Worker 通过 Docker CLI 启动 runner 镜像，执行用户代码时使用：
 - Go context 超时控制
 
 v1 支持 `cpp17`，语言配置在 `internal/judge/language.go`，后续可以继续加 Go/Python。
+
+本地开发推荐在宿主机直接启动 worker。Compose 中的 worker 使用 `JUDGE_DOCKER_VOLUMES_FROM=onlinejudgelite-worker` 和共享 `/runner` 卷，让 sibling runner 容器可以访问同一份临时源码目录。
 
 ## 测试
 

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"online-judge-lite/internal/config"
 	"online-judge-lite/internal/model"
 )
@@ -30,6 +32,7 @@ type Executor interface {
 
 type DockerExecutor struct {
 	image          string
+	volumesFrom    string
 	tempRoot       string
 	compileTimeout time.Duration
 }
@@ -37,6 +40,7 @@ type DockerExecutor struct {
 func NewDockerExecutor(cfg config.JudgeConfig) DockerExecutor {
 	return DockerExecutor{
 		image:          cfg.DockerImage,
+		volumesFrom:    cfg.DockerVolumesFrom,
 		tempRoot:       cfg.RunnerTempRoot,
 		compileTimeout: cfg.CompileTimeout,
 	}
@@ -61,7 +65,7 @@ func (e DockerExecutor) Judge(ctx context.Context, problem model.Problem, submis
 		return Result{}, err
 	}
 
-	compileOutput, err := e.compile(ctx, workDir, language, problem.MemoryLimitKB)
+	compileOutput, err := e.runDocker(ctx, workDir, problem.MemoryLimitKB, e.compileTimeout, language.CompileCommand)
 	if err != nil {
 		if isInfrastructureError(err) {
 			return Result{Verdict: model.VerdictIE, CompileOutput: truncateText(compileOutput+"\n"+err.Error(), outputLimit)}, nil
@@ -79,7 +83,7 @@ func (e DockerExecutor) Judge(ctx context.Context, problem model.Problem, submis
 
 		start := time.Now()
 		caseTimeout := time.Duration(problem.TimeLimitMS)*time.Millisecond + 250*time.Millisecond
-		output, err := e.runCompiled(ctx, workDir, language, problem.MemoryLimitKB, caseTimeout)
+		output, err := e.runDocker(ctx, workDir, problem.MemoryLimitKB, caseTimeout, language.RunCommand)
 		elapsedMS := int(time.Since(start).Milliseconds())
 		if elapsedMS > maxTimeMS {
 			maxTimeMS = elapsedMS
@@ -118,81 +122,26 @@ func (e DockerExecutor) Judge(ctx context.Context, problem model.Problem, submis
 	}, nil
 }
 
-func (e DockerExecutor) compile(ctx context.Context, workDir string, language Language, memoryLimitKB int) (string, error) {
-	containerID, output, err := e.createContainer(ctx, memoryLimitKB, language.CompileCommand)
-	if err != nil {
-		return output, err
-	}
-	defer e.removeContainer(containerID)
-
-	if output, err := e.copyToContainer(ctx, filepath.Join(workDir, language.SourceFile), containerID+":/work/"+language.SourceFile); err != nil {
-		return output, err
-	}
-	output, err = e.startContainer(ctx, containerID, e.compileTimeout)
-	if err != nil {
-		return output, err
-	}
-	if copyOutput, err := e.copyFromContainer(ctx, containerID+":/work/main", filepath.Join(workDir, "main")); err != nil {
-		return output + copyOutput, err
-	}
-	return output, nil
-}
-
-func (e DockerExecutor) runCompiled(ctx context.Context, workDir string, language Language, memoryLimitKB int, timeout time.Duration) (string, error) {
-	containerID, output, err := e.createContainer(ctx, memoryLimitKB, language.RunCommand)
-	if err != nil {
-		return output, err
-	}
-	defer e.removeContainer(containerID)
-
-	if output, err := e.copyToContainer(ctx, filepath.Join(workDir, "main"), containerID+":/work/main"); err != nil {
-		return output, err
-	}
-	if output, err := e.copyToContainer(ctx, filepath.Join(workDir, "input.txt"), containerID+":/work/input.txt"); err != nil {
-		return output, err
-	}
-	return e.startContainer(ctx, containerID, timeout)
-}
-
-func (e DockerExecutor) createContainer(ctx context.Context, memoryLimitKB int, command string) (string, string, error) {
-	output, err := commandOutput(ctx, "docker", e.createArgs(memoryLimitKB, command)...)
-	if err != nil {
-		return "", output, err
-	}
-	return strings.TrimSpace(output), output, nil
-}
-
-func (e DockerExecutor) copyToContainer(ctx context.Context, source, destination string) (string, error) {
-	return commandOutput(ctx, "docker", "cp", source, destination)
-}
-
-func (e DockerExecutor) copyFromContainer(ctx context.Context, source, destination string) (string, error) {
-	return commandOutput(ctx, "docker", "cp", source, destination)
-}
-
-func (e DockerExecutor) startContainer(ctx context.Context, containerID string, timeout time.Duration) (string, error) {
+func (e DockerExecutor) runDocker(ctx context.Context, workDir string, memoryLimitKB int, timeout time.Duration, command string) (string, error) {
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	output, err := commandOutput(runCtx, "docker", "start", "-a", containerID)
+	containerName := "ojlite-" + uuid.NewString()
+	cmd := exec.CommandContext(runCtx, "docker", e.dockerArgs(containerName, workDir, memoryLimitKB, command)...)
+	output, err := cmd.CombinedOutput()
 	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-		e.removeContainer(containerID)
-		return output, context.DeadlineExceeded
+		_, _ = exec.CommandContext(context.Background(), "docker", "rm", "-f", containerName).CombinedOutput()
+		return string(output), context.DeadlineExceeded
 	}
-	return output, err
+	return string(output), err
 }
 
-func (e DockerExecutor) removeContainer(containerID string) {
-	if strings.TrimSpace(containerID) == "" {
-		return
-	}
-	_, _ = commandOutput(context.Background(), "docker", "rm", "-f", containerID)
-}
-
-func (e DockerExecutor) createArgs(memoryLimitKB int, command string) []string {
+func (e DockerExecutor) dockerArgs(containerName, workDir string, memoryLimitKB int, command string) []string {
 	memory := strconv.Itoa(memoryLimitKB) + "k"
-	return []string{
-		"create",
+	args := []string{
+		"run",
+		"--rm",
+		"--name", containerName,
 		"--network", "none",
 		"--cpus", "1.0",
 		"--memory", memory,
@@ -200,20 +149,17 @@ func (e DockerExecutor) createArgs(memoryLimitKB int, command string) []string {
 		"--pids-limit", "64",
 		"--read-only",
 		"--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
-		"--tmpfs", "/work:rw,exec,nosuid,size=128m",
-		"-w", "/work",
+	}
+	if e.volumesFrom != "" {
+		args = append(args, "--volumes-from", e.volumesFrom, "-w", workDir)
+	} else {
+		args = append(args, "-v", fmt.Sprintf("%s:/work", workDir), "-w", "/work")
+	}
+	args = append(args,
 		e.image,
 		"sh", "-lc", command,
-	}
-}
-
-func commandOutput(ctx context.Context, name string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		return string(output), fmt.Errorf("%w: %s", err, strings.TrimSpace(string(output)))
-	}
-	return string(output), nil
+	)
+	return args
 }
 
 func isInfrastructureError(err error) bool {

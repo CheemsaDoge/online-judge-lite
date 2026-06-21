@@ -17,9 +17,10 @@ type Config struct {
 }
 
 type JudgeConfig struct {
-	DockerImage    string
-	RunnerTempRoot string
-	CompileTimeout time.Duration
+	DockerImage       string
+	DockerVolumesFrom string
+	RunnerTempRoot    string
+	CompileTimeout    time.Duration
 }
 
 func Load() Config {
@@ -31,9 +32,10 @@ func Load() Config {
 		AutoMigrate:       envBool("AUTO_MIGRATE", false),
 		WorkerConcurrency: envInt("WORKER_CONCURRENCY", 2),
 		Judge: JudgeConfig{
-			DockerImage:    envString("JUDGE_DOCKER_IMAGE", "online-judge-lite-runner-cpp17:local"),
-			RunnerTempRoot: envString("RUNNER_TEMP_ROOT", ""),
-			CompileTimeout: time.Duration(envInt("COMPILE_TIMEOUT_SECONDS", 10)) * time.Second,
+			DockerImage:       envString("JUDGE_DOCKER_IMAGE", "online-judge-lite-runner-cpp17:local"),
+			DockerVolumesFrom: envString("JUDGE_DOCKER_VOLUMES_FROM", ""),
+			RunnerTempRoot:    envString("RUNNER_TEMP_ROOT", ""),
+			CompileTimeout:    time.Duration(envInt("COMPILE_TIMEOUT_SECONDS", 10)) * time.Second,
 		},
 	}
 }

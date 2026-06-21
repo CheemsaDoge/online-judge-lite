@@ -43,6 +43,7 @@ services:
 
   worker:
     build: .
+    container_name: onlinejudgelite-worker
     entrypoint: ["/app/worker"]
     environment:
       DATABASE_URL: "postgres://oj:oj@postgres:5432/oj?sslmode=disable"
@@ -50,7 +51,8 @@ services:
       ADMIN_TOKEN: "dev-admin-token"
       AUTO_MIGRATE: "true"
       JUDGE_DOCKER_IMAGE: "online-judge-lite-runner-cpp17:local"
-      RUNNER_TEMP_ROOT: "/tmp"
+      JUDGE_DOCKER_VOLUMES_FROM: "onlinejudgelite-worker"
+      RUNNER_TEMP_ROOT: "/runner"
       WORKER_CONCURRENCY: "2"
     depends_on:
       postgres:
@@ -59,7 +61,8 @@ services:
         condition: service_healthy
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - runner_workspace:/runner
 
 volumes:
   postgres_data:
-
+  runner_workspace:
