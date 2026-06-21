@@ -13,6 +13,7 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QStandardPaths>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTableWidget>
@@ -26,7 +27,7 @@ namespace {
 QTableWidgetItem* item(const QString& value)
 {
     auto* tableItem = new QTableWidgetItem(value);
-    tableItem->setFlags(tableItem->flags() ^ Qt::ItemIsEditable);
+    tableItem->setFlags(tableItem->flags() & ~Qt::ItemIsEditable);
     return tableItem;
 }
 
@@ -52,6 +53,21 @@ int main() {
     return 0;
 }
 )cpp";
+}
+
+QString resolveProgram(const QString& program)
+{
+    const auto fromPath = QStandardPaths::findExecutable(program);
+    if (!fromPath.isEmpty()) {
+        return fromPath;
+    }
+    if (program == "docker") {
+        const auto dockerDesktopPath = QStringLiteral("C:/Program Files/Docker/Docker/resources/bin/docker.exe");
+        if (QFileInfo::exists(dockerDesktopPath)) {
+            return dockerDesktopPath;
+        }
+    }
+    return program;
 }
 
 } // namespace
@@ -438,10 +454,11 @@ void MainWindow::runCommand(const QString& title, const QString& program, const 
 {
     syncApiSettings();
     auto* process = new QProcess(this);
+    const auto executable = resolveProgram(program);
     process->setWorkingDirectory(projectRoot_);
     process->setProcessChannelMode(QProcess::MergedChannels);
 
-    appendLog("$ " + program + " " + arguments.join(' '));
+    appendLog("$ " + executable + " " + arguments.join(' '));
     connect(process, &QProcess::readyRead, this, [this, process]() {
         appendLog(QString::fromLocal8Bit(process->readAll()));
     });
@@ -459,7 +476,7 @@ void MainWindow::runCommand(const QString& title, const QString& program, const 
         process->deleteLater();
     });
 
-    process->start(program, arguments);
+    process->start(executable, arguments);
 }
 
 void MainWindow::appendLog(const QString& message)

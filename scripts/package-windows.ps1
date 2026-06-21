@@ -54,7 +54,7 @@ try {
     Pop-Location
 }
 
-foreach ($file in @("docker-compose.yml", "Dockerfile", "go.mod", "go.sum", "Makefile", ".env.example", "README.md")) {
+foreach ($file in @("docker-compose.yml", "Dockerfile", ".dockerignore", "go.mod", "go.sum", "Makefile", ".env.example", "README.md")) {
     Copy-Item -LiteralPath (Join-Path $RepoRoot $file) -Destination $Dist
 }
 
