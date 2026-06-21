@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+
+bin/
+coverage.out
+tmp/
+
+.worktrees/
+worktrees/
+
+*.exe
+*.test
