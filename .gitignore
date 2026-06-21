@@ -3,6 +3,8 @@
 !.env.example
 
 bin/
+build/
+dist/
 coverage.out
 tmp/
 
