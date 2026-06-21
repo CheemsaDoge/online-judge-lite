@@ -4,7 +4,7 @@ if (-not $args[0]) {
   throw "Usage: examples/submit_ab_ac.ps1 <problem-id>"
 }
 
-$base = if ($env:OJ_BASE_URL) { $env:OJ_BASE_URL } else { "http://localhost:8080" }
+$base = if ($env:OJ_BASE_URL) { $env:OJ_BASE_URL } else { "http://localhost:18080" }
 $source = @"
 #include <bits/stdc++.h>
 using namespace std;
@@ -22,4 +22,3 @@ Invoke-RestMethod -Method Post "$base/api/submissions" `
     language = "cpp17"
     source_code = $source
   } | ConvertTo-Json)
-

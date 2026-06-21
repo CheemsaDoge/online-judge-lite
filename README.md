@@ -28,6 +28,7 @@ flowchart LR
 先安装 Docker Desktop，并确保命令行可以运行 `docker version`。
 
 ```powershell
+$env:HTTP_ADDR=":18080"
 make docker-runner
 make dev-up
 $env:AUTO_MIGRATE="true"
@@ -49,8 +50,8 @@ $env:Path += ";C:\Program Files\Docker\Docker\resources\bin"
 健康检查：
 
 ```powershell
-Invoke-RestMethod http://localhost:8080/healthz
-Invoke-RestMethod http://localhost:8080/readyz
+Invoke-RestMethod http://localhost:18080/healthz
+Invoke-RestMethod http://localhost:18080/readyz
 ```
 
 ## 演示流程
@@ -66,13 +67,13 @@ $problem = .\examples\seed_ab.ps1
 ```powershell
 $submission = .\examples\submit_ab_ac.ps1 $problem.id
 Start-Sleep -Seconds 2
-Invoke-RestMethod "http://localhost:8080/api/submissions/$($submission.id)"
+Invoke-RestMethod "http://localhost:18080/api/submissions/$($submission.id)"
 ```
 
 对失败提交生成解释：
 
 ```powershell
-Invoke-RestMethod -Method Post "http://localhost:8080/api/submissions/<submission-id>/explain"
+Invoke-RestMethod -Method Post "http://localhost:18080/api/submissions/<submission-id>/explain"
 ```
 
 ## API

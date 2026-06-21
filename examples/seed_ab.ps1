@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 
-$base = if ($env:OJ_BASE_URL) { $env:OJ_BASE_URL } else { "http://localhost:8080" }
+$base = if ($env:OJ_BASE_URL) { $env:OJ_BASE_URL } else { "http://localhost:18080" }
 $token = if ($env:ADMIN_TOKEN) { $env:ADMIN_TOKEN } else { "dev-admin-token" }
 
 $problem = Invoke-RestMethod -Method Post "$base/api/admin/problems" `
@@ -25,4 +25,3 @@ Invoke-RestMethod -Method Post "$base/api/admin/problems/$($problem.id)/cases" `
   -Body (@{ input = "100 233`n"; expected_output = "333`n"; is_sample = $false } | ConvertTo-Json) | Out-Null
 
 $problem
-
